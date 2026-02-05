@@ -1,0 +1,18 @@
+{
+  "name": "chatppt-creator",
+  "version": "1.0.0",
+  "description": "Intelligent PPT creation and enhancement suite powered by yoo-ai API",
+  "main": "scripts/chatppt_creator.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "ppt",
+    "generator",
+    "ai",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {}
+}
