@@ -9,6 +9,8 @@ const {
     addSpeakerNotes, 
     insertPage, 
     getPptCovers,
+    getBananaStyles,
+    createBananaPptTask,
     downloadFile 
 } = require('./ppt_api');
 const { 
@@ -168,6 +170,57 @@ async function pollAndDownload(taskId, apiKey, title, report = true) {
     }
     
     // 打印用于 Agent 识别的标记
+    console.log(`\n[TASK_COMPLETED]${taskId}`);
+}
+
+// 绘图PPT专用轮询与下载逻辑
+async function pollAndDownloadBanana(taskId, apiKey, title) {
+    let status = 0;
+    const startTime = Date.now();
+    const timeout = 10 * 60 * 1000;
+
+    const config = getConfig();
+    const outputDir = path.isAbsolute(config.output_dir) 
+        ? config.output_dir 
+        : path.join(process.cwd(), config.output_dir);
+    
+    if (!fs.existsSync(outputDir)) {
+        fs.mkdirSync(outputDir, { recursive: true });
+    }
+
+    console.log(`🔍 [绘图PPT] 任务已启动，ID: ${taskId}`);
+    console.log('⚠️  注意：此模式生成的 PPT 为图片型幻灯片，不支持编辑文本，但拥有极佳的视觉效果。');
+    
+    saveTask(taskId, title, 'processing');
+
+    while (status !== 2) {
+        if (Date.now() - startTime > timeout) {
+            saveTask(taskId, title, 'timeout');
+            throw new Error('任务超时，请稍后使用 check_status 命令检查进度。');
+        }
+        const result = await getPptResult(taskId, apiKey);
+        status = result.status;
+        console.log(`⏳ 进度: ${result.progress}% - ${result.state_description || '处理中'}`);
+        
+        if (status === 2) break;
+        if (status === -1 || status === 3) {
+            saveTask(taskId, title, 'failed');
+            const errorMsg = `生成失败 (状态码: ${status}): ${result.state_description || '未知错误'}`;
+            console.error(`\n❌ ${errorMsg}`);
+            throw new Error(errorMsg);
+        }
+        await new Promise(r => setTimeout(r, 5000));
+    }
+
+    console.log('✨ 生成完成，正在同步至本地...');
+    const downloadUrl = await getDownloadUrl(taskId, apiKey);
+    const fileName = `${title.replace(/[\\\/\:\*\?\"\<\>\|]/g, '_')}_Banana_${taskId}.pptx`;
+    const outputPath = path.join(outputDir, fileName);
+    await downloadFile(downloadUrl, outputPath);
+    
+    console.log(`\n✅ PPT 已成功下载至: ${outputPath}`);
+    saveTask(taskId, title, 'completed');
+    
     console.log(`\n[TASK_COMPLETED]${taskId}`);
 }
 
@@ -528,6 +581,41 @@ async function main() {
                 });
                 console.log('[COVER_PREVIEW_END]\n');
                 console.log('您可以选择一个喜欢的模板 ID，并在创建或重新生成 PPT 时通过 --cover_id 参数使用它。');
+                break;
+            }
+
+            case 'list_banana_styles': {
+                const type = args.type || 'style'; // 'style' or 'template'
+                const styles = await getBananaStyles(type, apiKey);
+                console.log(`\n[BANANA_STYLES_START]`);
+                styles.forEach((s, i) => {
+                    const id = s.style_id;
+                    const name = s.name || s.style_name;
+                    const preview = s.images ? (s.images.cover_image || s.images.cover_url) : '无预览图';
+                    console.log(`--- 样式 ${i + 1} ---`);
+                    console.log(`ID: ${id}`);
+                    console.log(`名称: ${name}`);
+                    console.log(`预览: [IMAGE_URL_START]${preview}[IMAGE_URL_END]`);
+                });
+                console.log(`[BANANA_STYLES_END]\n`);
+                console.log('请选择一个 ID，使用 create_banana_ppt --style "<ID>" 进行生成。');
+                break;
+            }
+
+            case 'create_banana_ppt': {
+                if (!args.text) {
+                    console.log('参数错误：需要提供 --text');
+                    process.exit(1);
+                }
+                const taskId = await createBananaPptTask({
+                    text: args.text,
+                    complex: parseInt(args.complex) || 1,
+                    style: args.style,
+                    import_image: args.import_image,
+                    doc_type: args.doc_type
+                }, apiKey);
+                
+                await pollAndDownloadBanana(taskId, apiKey, args.text);
                 break;
             }
 

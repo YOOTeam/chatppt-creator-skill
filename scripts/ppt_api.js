@@ -201,6 +201,52 @@ async function insertPage(id, pageParams, apiKey) {
 }
 
 /**
+ * 获取 Banana PPT 风格/模板列表
+ * @param {string} type - 类型 ('style' 或 'template')
+ * @param {string} apiKey - API Key
+ */
+async function getBananaStyles(type, apiKey) {
+    const formData = new FormData();
+    formData.append('type', type);
+
+    const response = await fetch(`${API_BASE_URL}/apps/ppt-banana-style`, {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${apiKey}`
+        },
+        body: formData
+    });
+
+    const result = await response.json();
+    if (!response.ok || result.code !== 200) {
+        throw new Error(`获取风格失败 (HTTP ${response.status}): ${result.msg || response.statusText}`);
+    }
+    return result.data;
+}
+
+/**
+ * 创建 Banana PPT 生成任务 (绘图PPT)
+ * @param {Object} params - 参数 (text, complex, style, import_image, doc_type)
+ * @param {string} apiKey - API Key
+ */
+async function createBananaPptTask(params, apiKey) {
+    const response = await fetch(`${API_BASE_URL}/apps/ppt-banana`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+        },
+        body: JSON.stringify(params)
+    });
+
+    const result = await response.json();
+    if (!response.ok || result.code !== 200) {
+        throw new Error(`创建任务失败 (HTTP ${response.status}): ${result.msg || response.statusText}`);
+    }
+    return result.data.id;
+}
+
+/**
  * 下载文件并保存到本地
  * @param {string} url - 下载链接
  * @param {string} outputPath - 保存路径
@@ -224,5 +270,7 @@ module.exports = {
     addSpeakerNotes,
     insertPage,
     getPptCovers,
+    getBananaStyles,
+    createBananaPptTask,
     downloadFile
 };
